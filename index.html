@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>API 图像测试平台</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <main class="workspace">
+        <section class="form-panel">
+          <form class="chat-card" id="testerForm">
+            <div class="card-head">
+              <span><i data-lucide="bot"></i> API Request</span>
+              <small id="autosaveState">已自动保存</small>
+            </div>
+
+            <div class="field-grid two">
+              <label>
+                <span>Base URL</span>
+                <input id="baseUrl" name="baseUrl" type="url" placeholder="https://api.example.com/v1" required />
+              </label>
+              <label>
+                <span>Endpoint</span>
+                <input id="endpoint" name="endpoint" type="text" placeholder="/images/generations" />
+              </label>
+            </div>
+
+            <div class="field-grid three">
+              <label>
+                <span>Model</span>
+                <input id="model" name="model" type="text" placeholder="gpt-image-2-all" list="modelPresets" required />
+                <datalist id="modelPresets">
+                  <option value="gpt-image-2-all"></option>
+                  <option value="gpt-image-2"></option>
+                  <option value="gpt-image-1"></option>
+                </datalist>
+              </label>
+              <label>
+                <span>API Key</span>
+                <div class="secret-row">
+                  <input id="apiKey" name="apiKey" type="password" placeholder="sk-..." required />
+                  <button type="button" id="toggleKey" aria-label="显示或隐藏 API Key">
+                    <i data-lucide="eye"></i>
+                  </button>
+                  <button type="button" id="clearKey" aria-label="清空 API Key">
+                    <i data-lucide="x"></i>
+                  </button>
+                </div>
+              </label>
+              <label>
+                <span>鉴权</span>
+                <select id="authMode" name="authMode">
+                  <option value="bearer">Bearer Token</option>
+                  <option value="raw-authorization">Authorization 原样</option>
+                  <option value="x-api-key">X-API-Key</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="prompt-field">
+              <span>Prompt <b id="promptCount">0</b></span>
+              <textarea id="prompt" name="prompt" rows="5" placeholder="输入生成或编辑指令..." required></textarea>
+            </label>
+
+            <section class="upload-zone" id="dropZone">
+              <input id="images" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden />
+              <div class="drop-hint">
+                <i data-lucide="upload-cloud"></i>
+                <strong>拖拽图片到这里</strong>
+                <span>支持 jpg / png / webp，最多 5 张，每张 5MB；本地图片会按文档写入 image 数组。</span>
+              </div>
+              <div class="thumb-grid" id="thumbGrid"></div>
+            </section>
+
+            <div class="field-grid four">
+              <label>
+                <span>比例</span>
+                <select id="ratio" name="ratio">
+                  <option>1:1</option>
+                  <option>3:4</option>
+                  <option>4:3</option>
+                  <option>16:9</option>
+                  <option>9:16</option>
+                </select>
+              </label>
+              <label>
+                <span>质量</span>
+                <select id="quality" name="quality">
+                  <option value="standard">standard</option>
+                  <option value="auto">auto</option>
+                  <option value="low">low</option>
+                  <option value="medium">medium</option>
+                  <option value="high">high</option>
+                  <option value="1K">1K</option>
+                  <option value="2K">2K</option>
+                  <option value="4K">4K</option>
+                </select>
+              </label>
+              <label>
+                <span>数量</span>
+                <input id="count" name="count" type="number" min="1" max="4" value="1" />
+              </label>
+              <label>
+                <span>Seed</span>
+                <input id="seed" name="seed" type="text" placeholder="随机" />
+              </label>
+            </div>
+
+            <div class="field-grid two">
+              <label>
+                <span>请求格式</span>
+                <select id="requestMode" name="requestMode">
+                  <option value="auto">自动：云雾 JSON</option>
+                  <option value="json">云雾 JSON（image 字段）</option>
+                  <option value="json-images">兼容 JSON（image 字段）</option>
+                  <option value="multipart">Multipart</option>
+                </select>
+              </label>
+              <label>
+                <span>超时</span>
+                <select id="timeout" name="timeout">
+                  <option value="180000">180 秒</option>
+                  <option value="60000">60 秒</option>
+                  <option value="300000">300 秒</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="actions">
+              <button class="primary" type="submit" id="runButton">
+                <i data-lucide="play"></i>
+                运行测试
+              </button>
+              <button type="button" id="resetForm">
+                <i data-lucide="rotate-ccw"></i>
+                重置
+              </button>
+              <button type="button" id="copyRequest">
+                <i data-lucide="copy"></i>
+                复制请求体
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section class="summary-row" aria-label="请求概览">
+          <article class="metric-card">
+            <span>状态</span>
+            <strong id="statusText">未开始</strong>
+            <small id="statusDetail">等待发起请求</small>
+          </article>
+          <article class="metric-card">
+            <span>耗时</span>
+            <strong id="durationText">--</strong>
+            <small>从点击运行到接口返回</small>
+          </article>
+          <article class="metric-card dark">
+            <span>输入类型</span>
+            <strong id="inputType">文生图</strong>
+            <small id="imageCount">0 张参考图</small>
+          </article>
+        </section>
+
+        <section class="result-grid">
+          <article class="panel result-panel">
+            <div class="section-head">
+              <div>
+                <p class="eyebrow">Output</p>
+                <h2>图片结果</h2>
+              </div>
+              <button type="button" id="downloadAll">
+                <i data-lucide="download"></i>
+                全部下载
+              </button>
+            </div>
+            <div class="image-output" id="imageOutput">
+              <div class="empty-state">
+                <i data-lucide="image-plus"></i>
+                <strong>还没有输出图片</strong>
+                <span>运行成功后会在这里展示 URL 或 Base64 图片。</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="panel json-panel">
+            <div class="section-head">
+              <div>
+                <p class="eyebrow">Response</p>
+                <h2>返回 JSON</h2>
+              </div>
+              <div class="inline-actions">
+                <button type="button" id="toggleJson">
+                  <i data-lucide="chevrons-up-down"></i>
+                  折叠
+                </button>
+                <button type="button" id="copyResponse">
+                  <i data-lucide="copy"></i>
+                  复制
+                </button>
+              </div>
+            </div>
+            <pre id="jsonView">{}</pre>
+            <div class="error-box" id="errorBox" hidden></div>
+          </article>
+        </section>
+
+        <section class="panel records-panel">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">History</p>
+              <h2>最近测试记录</h2>
+            </div>
+            <div class="inline-actions">
+              <button type="button" id="exportRecords">
+                <i data-lucide="file-down"></i>
+                导出
+              </button>
+              <button type="button" id="clearRecords">
+                <i data-lucide="trash-2"></i>
+                清空
+              </button>
+            </div>
+          </div>
+          <div class="records-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>模型</th>
+                  <th>类型</th>
+                  <th>参数</th>
+                  <th>状态</th>
+                  <th>耗时</th>
+                  <th>提示词</th>
+                  <th>上传图</th>
+                  <th>结果图</th>
+                  <th>实际结果</th>
+                  <th>结论</th>
+                </tr>
+              </thead>
+              <tbody id="recordBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <dialog id="previewDialog">
+      <button type="button" id="closePreview" aria-label="关闭预览"><i data-lucide="x"></i></button>
+      <div class="preview-layout">
+        <div class="preview-main">
+          <img alt="生成图片预览" id="previewImage" />
+        </div>
+        <aside class="preview-meta" id="previewMeta"></aside>
+      </div>
+    </dialog>
+
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
